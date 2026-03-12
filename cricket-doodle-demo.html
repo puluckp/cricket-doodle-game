@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🏏 Cricket Doodle</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap');
+  :root {
+    --gold:#f9c74f; --green-dark:#0d3320; --green-mid:#1a5c2e;
+    --sky1:#050d1f; --sky2:#0e2a55; --red:#e53935;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{width:100%;height:100%;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;}
+  #wrap{position:relative;width:min(400px,100vw);height:min(700px,100dvh);overflow:hidden;background:var(--sky1);font-family:'Nunito',sans-serif;user-select:none;}
+  canvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block;}
+  #hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 14px 0;pointer-events:none;z-index:5;}
+  .hud-box{background:rgba(0,0,0,0.6);border:1.5px solid rgba(249,199,79,.35);border-radius:10px;padding:5px 12px;text-align:center;backdrop-filter:blur(4px);}
+  .hud-label{font-size:.6rem;color:#a8d8a8;letter-spacing:1.5px;text-transform:uppercase;}
+  .hud-val{font-family:'Fredoka One',cursive;font-size:1.7rem;color:var(--gold);line-height:1.1;}
+  .hud-val.sm{font-size:1rem;color:#fff;}
+  #pips{display:flex;gap:5px;align-items:center;margin-top:3px;justify-content:center;}
+  .pip{width:9px;height:9px;border-radius:50%;background:#43a047;transition:background .3s;}
+  .pip.out{background:#ef5350;}
+  #bottom{position:absolute;bottom:0;left:0;right:0;padding:0 14px 16px;z-index:5;pointer-events:none;}
+  #msg{font-family:'Fredoka One',cursive;font-size:1.1rem;color:#fff;text-align:center;height:28px;text-shadow:0 2px 8px rgba(0,0,0,.9);margin-bottom:7px;letter-spacing:.5px;}
+  #swing-btn{display:block;width:100%;padding:16px;font-family:'Fredoka One',cursive;font-size:1.4rem;letter-spacing:1.5px;color:#1a2e0a;background:linear-gradient(135deg,#f9c74f,#f4a261);border:none;border-radius:16px;box-shadow:0 4px 20px rgba(249,199,79,.5);cursor:pointer;pointer-events:all;transition:transform .08s,box-shadow .08s;}
+  #swing-btn:active{transform:scale(.96);box-shadow:0 2px 8px rgba(249,199,79,.3);}
+  #swing-btn:disabled{opacity:0.4;pointer-events:none;}
+  #overlay{position:absolute;inset:0;background:rgba(5,13,31,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:20;padding:28px;}
+  #overlay h1{font-family:'Fredoka One',cursive;font-size:2.4rem;color:var(--gold);text-shadow:3px 3px 0 #7a5000;text-align:center;line-height:1.15;}
+  .o-tag{color:#a8d8a8;font-size:.75rem;letter-spacing:2px;text-transform:uppercase;}
+  .o-desc{color:#cce8cc;font-size:.85rem;text-align:center;line-height:1.75;max-width:280px;}
+  .o-score{font-family:'Fredoka One',cursive;font-size:3.2rem;color:#fff;text-shadow:2px 2px 0 #000;line-height:1;}
+  #play-btn{background:linear-gradient(135deg,#f9c74f,#f4a261);color:#1a2e0a;border:none;border-radius:40px;padding:14px 48px;font-family:'Fredoka One',cursive;font-size:1.3rem;cursor:pointer;letter-spacing:1px;box-shadow:0 4px 20px rgba(249,199,79,.45);pointer-events:all;transition:transform .1s;}
+  #play-btn:active{transform:scale(.95);}
+  #hint{position:absolute;bottom:90px;left:0;right:0;text-align:center;font-family:'Fredoka One',cursive;font-size:.8rem;color:rgba(255,255,255,.45);letter-spacing:1px;pointer-events:none;z-index:4;animation:pu 1.6s ease-in-out infinite;}
+  @keyframes pu{0%,100%{opacity:.3}50%{opacity:1}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="hud">
+    <div class="hud-box"><div class="hud-label">Runs</div><div class="hud-val" id="h-runs">0</div></div>
+    <div class="hud-box"><div class="hud-label">Wickets</div><div id="pips"></div></div>
+    <div class="hud-box"><div class="hud-label">Balls</div><div class="hud-val sm" id="h-balls">0/20</div><div class="hud-label">Best <span id="h-best" style="color:var(--gold)">0</span></div></div>
+  </div>
+  <div id="hint">TAP SWING WHEN THE BALL IS CLOSE</div>
+  <div id="bottom">
+    <div id="msg"></div>
+    <button id="swing-btn">🏏 SWING</button>
+  </div>
+  <div id="overlay">
+    <h1>🏏 Cricket<br>Doodle</h1>
+    <div class="o-tag">IPL Night Edition</div>
+    <div class="o-desc">Ball comes straight at you!<br>Tap <b>🏏 SWING</b> when the ball is close.<br>Nail the timing for a <span style="color:var(--gold)">🔥 SIX!</span></div>
+    <button id="play-btn">▶ Play</button>
+  </div>
+</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),wp=document.getElementById('wrap');
+let W,H;
+function rsz(){W=wp.clientWidth;H=wp.clientHeight;cv.width=W;cv.height=H;}
+rsz(); window.addEventListener('resize',rsz);
+
+const MAX_W=3,MAX_B=20;
+let runs=0,wkts=0,balls=0,best=0;
+let gst='idle';
+let holdOn=false,holdT=0;
+let ball=null;
+let parts=[],flts=[];
+let crowdBob=0,flashCol=null,flashA=0;
+
+// ---- Bat swing: horizontal arc (like a real cricket shot viewed from behind) ----
+// batAng is the horizontal sweep angle around the batsman's body.
+// 0 = bat pointing straight toward pitch (forward, ready position)
+// positive = bat pulled back to the right (backswing)
+// negative = bat swept through to the left (follow-through)
+let batAng = 0;          // current horizontal sweep angle
+let batPhase = 0;        // 0=guard 1=loading 2=downswing 3=followthrough 4=return
+const BAT_GUARD     =  0.0;
+const BAT_BACKSWING =  1.4;   // pulled back right
+const BAT_FOLLOW    = -1.5;   // swept through to left
+
+// ---- Vanishing point ----
+const VPX=()=>W/2, VPY=()=>H*0.27;
+
+// ---- Layout anchors — all positions derived from a single batsman anchor ----
+const BAT_FEET_Y = () => H * 0.88 + 40;
+const BAT_HIP_Y  = () => BAT_FEET_Y() - H * 0.14;
+const STUMP_Y    = () => BAT_HIP_Y() - H * 0.36;
+const BALL_HIT_Y = () => BAT_HIP_Y();
+function lerp(a,b,t){return a+(b-a)*t;}
+
+// Safe rounded rect — works in all browsers
+function rrect(c,x,y,w,h,r){
+  r=Math.min(r,Math.abs(w)/2,Math.abs(h)/2);
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.lineTo(x+w-r,y); c.arcTo(x+w,y,x+w,y+r,r);
+  c.lineTo(x+w,y+h-r); c.arcTo(x+w,y+h,x+w-r,y+h,r);
+  c.lineTo(x+r,y+h); c.arcTo(x,y+h,x,y+h-r,r);
+  c.lineTo(x,y+r); c.arcTo(x,y,x+r,y,r);
+  c.closePath();
+}
+
+// Ball position: t=0 (far, tiny) → t=1 (near, large, at bat contact point)
+// Ball arrives at the bat zone when t≈0.85–1.0
+function getBallPos(t){
+  const te=t*t;
+  const vx=VPX(), vy=VPY();
+  const bx = vx + (ball.xOff * te * 2.2) + (ball.swing * te * te * W * 0.18);
+  // ball arrives at BALL_HIT_Y() — aligned with bat contact zone at hip level
+  const by = vy+20 + (BALL_HIT_Y() - vy-20)*te + ball.yOff*te;
+  const r  = lerp(2.5, 17, te);
+  return {bx, by, r};
+}
+
+// crowd removed — stands drawn directly
+
+// ============================================================
+// DRAW
+// ============================================================
+function draw(){
+  const vx=VPX(), vy=VPY();
+
+  // ── SKY (bright daytime blue like reference) ──
+  const sk=ctx.createLinearGradient(0,0,0,vy);
+  sk.addColorStop(0,'#29aadc'); sk.addColorStop(1,'#6ed4f5');
+  ctx.fillStyle=sk; ctx.fillRect(0,0,W,vy);
+
+  // Sun
+  const sunG=ctx.createRadialGradient(W*0.15,vy*0.35,4,W*0.15,vy*0.35,28);
+  sunG.addColorStop(0,'#fff176'); sunG.addColorStop(0.5,'#fdd835'); sunG.addColorStop(1,'rgba(253,216,53,0)');
+  ctx.fillStyle=sunG; ctx.beginPath(); ctx.arc(W*0.15,vy*0.35,28,0,Math.PI*2); ctx.fill();
+
+  // Clouds
+  function cloud(cx,cy,sc){
+    ctx.fillStyle='rgba(255,255,255,0.92)';
+    [[0,0,22],[20,-6,16],[-20,-4,14],[36,2,12],[-34,4,10]].forEach(([dx,dy,r])=>{
+      ctx.beginPath(); ctx.arc(cx+dx*sc,cy+dy*sc,r*sc,0,Math.PI*2); ctx.fill();
+    });
+  }
+  cloud(W*0.82, vy*0.22, 1);
+  cloud(W*0.12, vy*0.55, 0.75);
+  cloud(W*0.6,  vy*0.12, 0.6);
+
+  // ── STANDS (keep branding, sits above horizon) ──
+  drawStands(vx, vy);
+
+  // ── OUTFIELD (bright green) ──
+  const gr=ctx.createLinearGradient(0,vy,0,H);
+  gr.addColorStop(0,'#5ab52a'); gr.addColorStop(0.4,'#6dc533'); gr.addColorStop(1,'#4a9e22');
+  ctx.fillStyle=gr;
+  ctx.beginPath(); ctx.moveTo(0,vy); ctx.lineTo(W,vy); ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+
+  // Mow stripes on outfield
+  for(let i=0;i<10;i++){
+    if(i%2===0){
+      ctx.fillStyle='rgba(0,0,0,0.045)';
+      const a1=(i/10)*Math.PI, a2=((i+1)/10)*Math.PI;
+      ctx.beginPath(); ctx.moveTo(vx,vy);
+      ctx.arc(vx,vy,H*2,a1+Math.PI,a2+Math.PI);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  // ── PITCH TRAPEZOID ──
+  const pfW=W*0.065, pnW=W*0.40;
+  const pfY=vy+6, pnY=BAT_FEET_Y()+H*0.04;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(vx-pfW,pfY); ctx.lineTo(vx+pfW,pfY);
+  ctx.lineTo(vx+pnW,pnY); ctx.lineTo(vx-pnW,pnY);
+  ctx.closePath();
+  const pg=ctx.createLinearGradient(0,pfY,0,pnY);
+  pg.addColorStop(0,'#b8894a'); pg.addColorStop(0.5,'#d4a96a'); pg.addColorStop(1,'#c99658');
+  ctx.fillStyle=pg; ctx.fill();
+
+  // Pitch edge shadow
+  ctx.strokeStyle='rgba(0,0,0,0.15)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.restore();
+
+  // ── CREASE LINES ──
+  // Helper: pitch width at a given Y
+  function pitchW(y){ return lerp(pfW, pnW, (y-pfY)/(pnY-pfY)); }
+
+  // Bowling-end crease box
+  const bcY = pfY+(pnY-pfY)*0.1;
+  const bcW = pitchW(bcY);
+  ctx.strokeStyle='rgba(255,255,255,0.8)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(vx-bcW,bcY); ctx.lineTo(vx+bcW,bcY); ctx.stroke();
+
+  // Batting-end crease box — white rectangle around near stumps like reference
+  const creaseY  = BAT_FEET_Y() - H*0.04;
+  const creaseY2 = BAT_FEET_Y() + H*0.015;
+  const cW1 = pitchW(creaseY);
+  const cW2 = pitchW(creaseY2);
+  ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2;
+  // Top crease line (popping crease)
+  ctx.beginPath(); ctx.moveTo(vx-cW1,creaseY); ctx.lineTo(vx+cW1,creaseY); ctx.stroke();
+  // Bottom crease line
+  ctx.beginPath(); ctx.moveTo(vx-cW2,creaseY2); ctx.lineTo(vx+cW2,creaseY2); ctx.stroke();
+  // Side lines connecting them
+  ctx.beginPath(); ctx.moveTo(vx-cW1,creaseY); ctx.lineTo(vx-cW2,creaseY2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(vx+cW1,creaseY); ctx.lineTo(vx+cW2,creaseY2); ctx.stroke();
+
+  // ── BOWLER ──
+  drawBowler(vx, pfY-2);
+
+  // ── BOWLING-END STUMPS (far, small) ──
+  drawStumps(vx, STUMP_Y(), 0.25);
+
+  // ── BATTING-END STUMPS — ground shadow + stumps, drawn before batsman ──
+  const bsY = BAT_FEET_Y() + 50;
+  // Ground shadow circle (like reference)
+  const shG=ctx.createRadialGradient(vx,bsY+4,2,vx,bsY+4,28);
+  shG.addColorStop(0,'rgba(0,0,0,0.28)'); shG.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=shG; ctx.beginPath(); ctx.ellipse(vx,bsY+4,32,10,0,0,Math.PI*2); ctx.fill();
+  drawStumps(vx, bsY, 1.8);
+
+  // ---- Ball ----
+  if(ball && ball.lofted){
+    // Lofted shot: ball rises and shrinks into the distance
+    const r = ball.loftR;
+    if(r > 0.5){
+      const bg=ctx.createRadialGradient(ball.loftX-r*0.3,ball.loftY-r*0.3,r*0.1,ball.loftX,ball.loftY,r);
+      bg.addColorStop(0,'#ff6040'); bg.addColorStop(1,'#8b0000');
+      ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(ball.loftX,ball.loftY,r,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.lineWidth=1.2;
+      ctx.beginPath(); ctx.arc(ball.loftX,ball.loftY,r*0.6,-0.5,0.7); ctx.stroke();
+    }
+  } else if(ball && !ball.hidden){
+    const te=Math.min(ball.t,1);
+    const {bx,by,r}=getBallPos(te);
+    const shY=pfY+(pnY-pfY)*te;
+    ctx.fillStyle='rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(vx+ball.xOff*te*1.2, shY, lerp(1.5,18,te), lerp(0.5,5,te), 0,0,Math.PI*2); ctx.fill();
+    const bg=ctx.createRadialGradient(bx-r*0.3,by-r*0.3,r*0.1,bx,by,r);
+    bg.addColorStop(0,'#ff6040'); bg.addColorStop(1,'#8b0000');
+    ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(bx,by,r,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.arc(bx,by,r*0.6,-0.5,0.7); ctx.stroke();
+  }
+
+  // ---- Batsman drawn LAST — always in front ----
+  drawBatsman();
+
+  // Particles
+  parts.forEach(p=>{
+    ctx.globalAlpha=p.l; ctx.fillStyle=p.c;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r*p.l,0,Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha=1;
+
+  // Floating text
+  flts.forEach(f=>{
+    ctx.globalAlpha=Math.min(1,f.l*2);
+    ctx.font=`${f.sz}px 'Fredoka One',cursive`;
+    ctx.fillStyle=f.c; ctx.textAlign='center';
+    ctx.fillText(f.tx,f.x,f.y);
+  });
+  ctx.globalAlpha=1; ctx.textAlign='left';
+
+  // Screen flash
+  if(flashA>0){
+    ctx.fillStyle=flashCol; ctx.globalAlpha=flashA;
+    ctx.fillRect(0,0,W,H);
+    ctx.globalAlpha=1; flashA-=0.04;
+  }
+}
+
+function floodlight(x,y){
+  ctx.strokeStyle='#7a8899'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(x,H*0.44); ctx.lineTo(x,y+18); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-16,y+18); ctx.lineTo(x+16,y+18); ctx.stroke();
+  for(let i=-2;i<=2;i++){
+    const lx=x+i*7,ly=y+18;
+    ctx.fillStyle='#fffde7'; ctx.beginPath(); ctx.arc(lx,ly,3.5,0,Math.PI*2); ctx.fill();
+    const gl=ctx.createRadialGradient(lx,ly,1,lx,ly,32);
+    gl.addColorStop(0,'rgba(255,252,170,.28)'); gl.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gl; ctx.beginPath(); ctx.arc(lx,ly,32,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawStands(vx, vy){
+  // The stands fill the entire upper half of screen, above the horizon line (vy)
+  // We draw:
+  //   1. Tiered seating blocks (dark rows with people silhouettes)
+  //   2. Large Maruti Vitara hoarding banners across the width
+  //   3. A few crowd rows of tiny silhouettes near the horizon
+
+  const standTop = 0;
+  const standBot = vy + 2; // just below horizon
+  const standH = standBot - standTop;
+
+  // --- Background: dark stadium interior ---
+  ctx.fillStyle='#0a1428';
+  ctx.fillRect(0, standTop, W, standH);
+
+  // Subtle tier lines (seating rows)
+  const nRows = 12;
+  for(let i=0;i<nRows;i++){
+    const rowY = standTop + (standH/nRows)*i;
+    ctx.fillStyle = i%2===0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0, rowY, W, standH/nRows);
+  }
+
+  // --- Large Maruti Vitara hoarding banners ---
+  // Three big horizontal banners stacked across the stands
+  const banners = [
+    { y: standH*0.12, h: standH*0.18, bg1:'#cc0e20', bg2:'#8a0010', text:'MARUTI SUZUKI VITARA', sub:'STRONG HYBRID SUV', accent:'#fff' },
+    { y: standH*0.38, h: standH*0.16, bg1:'#0d1a6e', bg2:'#060e45', text:'VITARA',              sub:'DRIVE THE FUTURE ★ IPL 2025', accent:'#f9c74f' },
+    { y: standH*0.62, h: standH*0.18, bg1:'#cc0e20', bg2:'#8a0010', text:'MARUTI SUZUKI VITARA', sub:'OFFICIAL TITLE SPONSOR', accent:'#fff' },
+  ];
+
+  banners.forEach(b => {
+    const by = standTop + b.y;
+    const bh = b.h;
+
+    // Banner fill
+    const bg = ctx.createLinearGradient(0, by, 0, by+bh);
+    bg.addColorStop(0, b.bg2);
+    bg.addColorStop(0.4, b.bg1);
+    bg.addColorStop(0.6, b.bg1);
+    bg.addColorStop(1, b.bg2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, by, W, bh);
+
+    // Top and bottom accent stripe
+    ctx.fillStyle = b.accent;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(0, by, W, 2.5);
+    ctx.fillRect(0, by+bh-2.5, W, 2.5);
+    ctx.globalAlpha = 1;
+
+    // Repeating logo pattern: [S logo] + text, tiled across width
+    const tileW = W < 300 ? 100 : 120;
+    const nTiles = Math.ceil(W / tileW) + 1;
+    const fontSize = Math.max(8, bh * 0.3);
+    const subSize  = Math.max(6, bh * 0.2);
+
+    for(let i=0; i<nTiles; i++){
+      const tx = i * tileW + tileW/2;
+      const midY = by + bh/2;
+
+      // Suzuki 'S' mark
+      ctx.font = `bold ${Math.round(bh*0.55)}px sans-serif`;
+      ctx.fillStyle = b.accent;
+      ctx.globalAlpha = 0.18;
+      ctx.textAlign = 'center';
+      ctx.fillText('S', tx - tileW*0.28, midY + bh*0.18);
+      ctx.globalAlpha = 1;
+
+      // Divider line between tiles
+      if(i>0){
+        ctx.strokeStyle = `rgba(255,255,255,0.12)`;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(i*tileW, by+4); ctx.lineTo(i*tileW, by+bh-4); ctx.stroke();
+      }
+    }
+
+    // Main text — offset left to leave room for car
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold ${Math.round(fontSize)}px 'Fredoka One', cursive`;
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(b.text, W*0.35, by + bh*0.44);
+
+    ctx.fillStyle = b.accent;
+    ctx.font = `${Math.round(subSize)}px 'Nunito', sans-serif`;
+    ctx.fillText(b.sub, W*0.35, by + bh*0.75);
+    ctx.shadowBlur = 0;
+
+    // Car on right side of each banner
+    ctx.save();
+    ctx.translate(W*0.82, by + bh*0.5);
+    drawVitaraCar(bh*2.8, bh*0.7, b.bg1==='#cc0e20'?'#e8192c':'#1e40af', b.accent);
+    ctx.restore();
+  });
+
+  // --- Tiny crowd silhouettes near horizon (2 rows) ---
+  const silY1 = standTop + standH * 0.84;
+  const silY2 = standTop + standH * 0.92;
+  [silY1, silY2].forEach((sy, ri) => {
+    const spacing = 9;
+    const n = Math.ceil(W/spacing);
+    const t2 = Date.now()/400;
+    for(let i=0;i<n;i++){
+      const sx = i*spacing + (ri%2)*4;
+      const bob = crowdBob > 0.05 ? Math.sin(t2 + i*0.7)*4*crowdBob : 0;
+      // Head
+      ctx.fillStyle = ri===0 ? 'rgba(180,100,80,0.7)' : 'rgba(140,80,60,0.6)';
+      ctx.beginPath(); ctx.arc(sx, sy - 5 + bob, 3, 0, Math.PI*2); ctx.fill();
+      // Body
+      ctx.fillStyle = ri===0 ? 'rgba(200,30,30,0.5)' : 'rgba(30,60,160,0.5)';
+      ctx.fillRect(sx-3, sy-2+bob, 6, 5);
+    }
+  });
+
+  // Bright yellow crowd strip at horizon (like Google Doodle reference)
+  const stripH = standH * 0.12;
+  const stripY = standBot - stripH;
+  const stripG = ctx.createLinearGradient(0, stripY, 0, standBot);
+  stripG.addColorStop(0, '#f5c842');
+  stripG.addColorStop(1, '#e8b020');
+  ctx.fillStyle = stripG;
+  ctx.fillRect(0, stripY, W, stripH);
+
+  // Dense crowd heads in the yellow strip
+  const spacing = 8;
+  const n = Math.ceil(W/spacing);
+  const t2 = Date.now()/400;
+  for(let i=0;i<n;i++){
+    const sx = i*spacing + 4;
+    const bob = crowdBob > 0.05 ? Math.sin(t2 + i*0.7)*3*crowdBob : 0;
+    const colours = ['#c0392b','#2980b9','#27ae60','#8e44ad','#e67e22','#1a1a1a'];
+    ctx.fillStyle = colours[i%colours.length];
+    ctx.beginPath(); ctx.arc(sx, stripY + stripH*0.38 + bob, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = colours[(i+2)%colours.length];
+    ctx.fillRect(sx-3, stripY + stripH*0.52 + bob, 6, stripH*0.4);
+  }
+
+  // Horizon shadow
+  const hg = ctx.createLinearGradient(0, standBot-8, 0, standBot+8);
+  hg.addColorStop(0,'rgba(0,0,0,0)'); hg.addColorStop(1,'rgba(0,0,0,0.35)');
+  ctx.fillStyle=hg; ctx.fillRect(0, standBot-8, W, 16);
+}
+
+// Draws a Vitara-style SUV silhouette centred at (0,0), width ~w, height ~h
+function drawVitaraCar(w, h, bodyCol, accentCol){
+  const hw=w/2, hh=h/2;
+  ctx.save();
+
+  // Shadow under car
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(0, hh, hw*0.85, h*0.12, 0, 0, Math.PI*2); ctx.fill();
+
+  // Body lower (boxy SUV lower half)
+  const body = ctx.createLinearGradient(0,-hh,0,hh);
+  body.addColorStop(0, accentCol);
+  body.addColorStop(0.3, bodyCol);
+  body.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle=body;
+  rrect(ctx,-hw, -hh*0.3, w, hh*1.3, h*0.1); ctx.fill();
+
+  // Cabin / roof
+  ctx.fillStyle=bodyCol;
+  ctx.beginPath();
+  ctx.moveTo(-hw*0.55, -hh*0.3);
+  ctx.lineTo(-hw*0.65, -hh*1.05);
+  ctx.quadraticCurveTo(-hw*0.35, -hh*1.35, 0, -hh*1.35);
+  ctx.quadraticCurveTo(hw*0.4, -hh*1.35, hw*0.6, -hh*1.05);
+  ctx.lineTo(hw*0.55, -hh*0.3);
+  ctx.closePath(); ctx.fill();
+
+  // Windscreen (front)
+  ctx.fillStyle='rgba(150,220,255,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(hw*0.55, -hh*0.32);
+  ctx.lineTo(hw*0.58, -hh*1.02);
+  ctx.quadraticCurveTo(hw*0.4,-hh*1.28, hw*0.08,-hh*1.28);
+  ctx.lineTo(hw*0.08, -hh*0.32);
+  ctx.closePath(); ctx.fill();
+
+  // Rear window
+  ctx.fillStyle='rgba(150,220,255,0.25)';
+  ctx.beginPath();
+  ctx.moveTo(-hw*0.55, -hh*0.32);
+  ctx.lineTo(-hw*0.62, -hh*1.02);
+  ctx.lineTo(-hw*0.08, -hh*1.28);
+  ctx.lineTo(-hw*0.08, -hh*0.32);
+  ctx.closePath(); ctx.fill();
+
+  // Wheel arches
+  ctx.fillStyle='#111';
+  ctx.beginPath(); ctx.arc(-hw*0.52, hh*0.28, h*0.28, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc( hw*0.52, hh*0.28, h*0.28, 0, Math.PI*2); ctx.fill();
+
+  // Tyres
+  ctx.strokeStyle='#333'; ctx.lineWidth=h*0.08;
+  ctx.beginPath(); ctx.arc(-hw*0.52, hh*0.28, h*0.2, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc( hw*0.52, hh*0.28, h*0.2, 0, Math.PI*2); ctx.stroke();
+
+  // Wheel rim highlights
+  ctx.strokeStyle='rgba(220,220,220,0.6)'; ctx.lineWidth=h*0.04;
+  ctx.beginPath(); ctx.arc(-hw*0.52, hh*0.28, h*0.12, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc( hw*0.52, hh*0.28, h*0.12, 0, Math.PI*2); ctx.stroke();
+
+  // Headlight
+  ctx.fillStyle='rgba(255,240,180,0.85)';
+  ctx.beginPath(); ctx.ellipse(hw*0.82, -hh*0.1, hw*0.1, h*0.08, 0, 0, Math.PI*2); ctx.fill();
+
+  // Tail light
+  ctx.fillStyle='rgba(255,60,60,0.8)';
+  ctx.beginPath(); ctx.ellipse(-hw*0.82, -hh*0.1, hw*0.1, h*0.08, 0, 0, Math.PI*2); ctx.fill();
+
+  // VITARA badge
+  ctx.fillStyle='rgba(255,255,255,0.9)';
+  ctx.font=`bold ${h*0.22}px 'Fredoka One',cursive`;
+  ctx.textAlign='center';
+  ctx.fillText('VITARA', hw*0.1, hh*0.05);
+
+  ctx.restore();
+}
+function drawBowler(x,y){
+  const s=0.36; ctx.save(); ctx.translate(x,y);
+  ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0,2,10*s,3*s,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#c62828'; rrect(ctx,-6*s,-26*s,12*s,18*s,3*s); ctx.fill();
+  ctx.fillStyle='#ffcc80'; ctx.beginPath(); ctx.arc(0,-32*s,6.5*s,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#b71c1c'; ctx.beginPath(); ctx.arc(0,-35*s,6.5*s,Math.PI,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.fillRect(-6*s,-8*s,5*s,10*s); ctx.fillRect(1*s,-8*s,5*s,10*s);
+  ctx.strokeStyle='#ffcc80'; ctx.lineWidth=2.5*s;
+  ctx.beginPath(); ctx.moveTo(5*s,-20*s); ctx.lineTo(16*s,-35*s); ctx.stroke();
+  ctx.fillStyle='#c62828'; ctx.beginPath(); ctx.arc(16*s,-37*s,3.5*s,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawStumps(x,y,s){
+  const g=9*s;
+  // Wooden stump colour with slight gradient per stump
+  for(let i=-1;i<=1;i++){
+    ctx.strokeStyle= i===0 ? '#d4a843' : '#c8953a';
+    ctx.lineWidth=4.5*s;
+    ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(x+i*g,y); ctx.lineTo(x+i*g,y-42*s); ctx.stroke();
+    // Dark wood grain line
+    ctx.strokeStyle='rgba(80,40,0,0.3)'; ctx.lineWidth=1*s;
+    ctx.beginPath(); ctx.moveTo(x+i*g+1*s,y-4*s); ctx.lineTo(x+i*g+1*s,y-38*s); ctx.stroke();
+  }
+  // Bails — cream/golden
+  ctx.strokeStyle='#f5e6a0'; ctx.lineWidth=3*s; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x-g+1*s,y-42*s); ctx.lineTo(x+0,y-43.5*s); ctx.lineTo(x+g-1*s,y-42*s); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-g+1*s,y-36*s); ctx.lineTo(x+0,y-37.5*s); ctx.lineTo(x+g-1*s,y-36*s); ctx.stroke();
+}
+
+// Side-on batting stance: left shoulder toward bowler, weight on bent front knee,
+// bat grounded beside back (right) foot. batAng drives the shot swing.
+function drawBatsman(){
+  const s  = H/700;
+
+  // ---- Anchor positions ----
+  const y0 = BAT_FEET_Y();           // ground / feet level
+  const y2 = BAT_HIP_Y();            // hips
+  const legLen = y0 - y2;            // full leg length
+
+  // Side-on: body centred on canvas centre (pitch centre line)
+  // Front (left) foot slightly left, back (right) foot slightly right — narrow realistic stance
+  const cx   = W/2;
+  const fLX  = cx - 12*s;           // front foot — closer to pitch centre
+  const bLX  = cx + 10*s;           // back foot — just behind front
+
+  // Front leg: slightly bent, knee forward
+  const fKneeX = fLX - 3*s;
+  const fKneeY = y0 - legLen * 0.48;
+  // Back leg: straighter
+  const bKneeX = bLX + 1*s;
+  const bKneeY = y0 - legLen * 0.50;
+
+  // Hip centre
+  const hipX = cx + 2*s;
+  const hipY = y2;
+
+  // Torso leans slightly forward (toward bowler = left)
+  const shoulderY = hipY - H * 0.09;
+  const shoulderX = hipX - 6*s;
+
+  // Head
+  const neckY   = shoulderY - 5*s;
+  const headR   = 11*s;
+  const headX   = shoulderX - 3*s;
+  const headY   = neckY - headR;
+
+  // ---- BAT position driven by batAng ----
+  // Bat handle stays near hips at guard; swing lifts/drives the blade
+  const swingAmt = Math.abs(batAng) / 1.5;   // 0–1
+  const isBack   = batAng >= 0;
+
+  const BL = 52*s;   // blade length (scaled down to match smaller figure)
+  const HL = 34*s;   // handle length
+
+  // Handle grip point — to the RIGHT of body (back/camera side), at hip height
+  // Must be outside the torso width so bat is always visible
+  let gripX, gripY, batAngDeg;
+  if(batAng === 0){
+    // Guard: bat vertical, toe on ground, grip at hip height beside back leg
+    gripX     = bLX + 6*s;
+    gripY     = hipY - 2*s;
+    batAngDeg = 0.05;
+  } else if(isBack){
+    // Backswing: grip lifts and moves back/up over shoulder
+    gripX     = bLX + 6*s + swingAmt * 8*s;
+    gripY     = hipY - 2*s - swingAmt * 50*s;
+    batAngDeg = -swingAmt * 1.8;
+  } else {
+    // Follow-through: bat drives forward-left and high
+    gripX     = bLX + 6*s - swingAmt * 50*s;
+    gripY     = hipY - 2*s - swingAmt * 65*s;
+    batAngDeg = swingAmt * 2.0;
+  }
+
+  // Blade toe = grip + blade length in bat direction (downward from grip)
+  const batToeX = gripX - Math.sin(batAngDeg) * BL;
+  const batToeY = gripY + Math.cos(batAngDeg) * BL;
+  // Handle top = grip + handle length upward
+  const batTopX = gripX + Math.sin(batAngDeg) * HL;
+  const batTopY = gripY - Math.cos(batAngDeg) * HL;
+
+  // ---- Draw bat ----
+  // Drawn from toe upward. At guard: toe near ground right of back foot, 
+  // blade vertical, handle at hip height.
+  ctx.save();
+  ctx.translate(gripX, gripY);
+  ctx.rotate(batAngDeg);
+  const bladeW = 10*s;
+  // Blade: drawn downward from grip (toward toe)
+  const bfg = ctx.createLinearGradient(-bladeW, 0, bladeW, 0);
+  bfg.addColorStop(0,   '#7a4a10');
+  bfg.addColorStop(0.4, '#d4a044');
+  bfg.addColorStop(1,   '#a06820');
+  ctx.fillStyle = bfg;
+  rrect(ctx, -bladeW, 0, bladeW*2, BL, 3*s); ctx.fill();
+  ctx.strokeStyle = '#5a3208'; ctx.lineWidth = s; ctx.stroke();
+  // Grain line
+  ctx.strokeStyle = 'rgba(120,80,20,0.5)'; ctx.lineWidth = 1.5*s;
+  ctx.beginPath(); ctx.moveTo(0, 4*s); ctx.lineTo(0, BL-4*s); ctx.stroke();
+  // Splice
+  ctx.fillStyle = '#c89840';
+  rrect(ctx, -(bladeW+2*s), -6*s, (bladeW+2*s)*2, 8*s, 2*s); ctx.fill();
+  // Handle — wrapped grip going upward from splice
+  ctx.lineCap = 'round';
+  for(let i=0;i<4;i++){
+    ctx.strokeStyle = i%2===0 ? '#111' : '#8b3a0a';
+    ctx.lineWidth = 6*s;
+    ctx.beginPath();
+    ctx.moveTo(0, -8*s  - i*8*s);
+    ctx.lineTo(0, -13*s - i*8*s);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // ---- Back (right) leg — thigh + pad ----
+  const padW = 13*s;
+  ctx.strokeStyle = '#283593'; ctx.lineWidth = 14*s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(bKneeX, bKneeY); ctx.lineTo(bLX, y0); ctx.stroke();
+  ctx.strokeStyle = '#283593'; ctx.lineWidth = 14*s;
+  ctx.beginPath(); ctx.moveTo(hipX+4*s, hipY); ctx.lineTo(bKneeX, bKneeY); ctx.stroke();
+  // Back leg pad
+  ctx.fillStyle = '#f0ece0';
+  ctx.save();
+  ctx.translate(bLX + 2*s, (bKneeY + y0)/2);
+  ctx.rotate(0.1);
+  rrect(ctx, -padW/2, -(y0-bKneeY)*0.5, padW, y0-bKneeY, 4*s); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = s; ctx.stroke();
+  for(let i=1;i<4;i++){
+    const ry = -(y0-bKneeY)*0.5 + (y0-bKneeY)*(i/4);
+    ctx.beginPath();
+    ctx.moveTo(-padW/2+2*s, ry); ctx.lineTo(padW/2-2*s, ry); ctx.stroke();
+  }
+  ctx.restore();
+
+  // ---- Front (left) leg — thigh + pad ----
+  ctx.strokeStyle = '#1a237e'; ctx.lineWidth = 14*s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(hipX-4*s, hipY); ctx.lineTo(fKneeX, fKneeY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(fKneeX, fKneeY); ctx.lineTo(fLX, y0); ctx.stroke();
+  // Front leg pad (larger, facing camera)
+  ctx.fillStyle = '#f5f2e8';
+  ctx.save();
+  ctx.translate(fLX + 2*s, (fKneeY + y0)/2);
+  ctx.rotate(-0.08);
+  rrect(ctx, -padW/2-1*s, -(y0-fKneeY)*0.5, padW+2*s, y0-fKneeY, 4*s); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = s; ctx.stroke();
+  for(let i=1;i<4;i++){
+    const ry = -(y0-fKneeY)*0.5 + (y0-fKneeY)*(i/4);
+    ctx.beginPath();
+    ctx.moveTo(-padW/2+1*s, ry); ctx.lineTo(padW/2+1*s, ry); ctx.stroke();
+  }
+  ctx.restore();
+
+  // ---- Boots ----
+  ctx.fillStyle = '#111'; ctx.lineCap = 'round';
+  // Back boot (side-on, elongated)
+  ctx.beginPath(); ctx.ellipse(bLX+2*s, y0-2*s, 16*s, 5*s, 0.1, 0, Math.PI*2); ctx.fill();
+  // Front boot
+  ctx.beginPath(); ctx.ellipse(fLX-4*s, y0-2*s, 16*s, 5*s, -0.1, 0, Math.PI*2); ctx.fill();
+
+  // ---- Torso (side-on trapezoid leaning forward) ----
+  const tg = ctx.createLinearGradient(shoulderX, shoulderY, hipX, hipY);
+  tg.addColorStop(0, '#1565c0');
+  tg.addColorStop(1, '#1976d2');
+  ctx.fillStyle = tg;
+  ctx.beginPath();
+  ctx.moveTo(hipX - 14*s, hipY);
+  ctx.lineTo(hipX + 16*s, hipY);
+  ctx.lineTo(shoulderX + 12*s, shoulderY);
+  ctx.lineTo(shoulderX - 10*s, shoulderY);
+  ctx.closePath(); ctx.fill();
+  // Saffron collar stripe
+  ctx.fillStyle = 'rgba(255,140,0,0.9)';
+  ctx.fillRect(shoulderX - 10*s, shoulderY, 22*s, 4*s);
+  // Number on chest
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = `bold ${10*s}px 'Fredoka One',cursive`;
+  ctx.textAlign = 'center';
+  ctx.fillText('18', hipX + 2*s, hipY - (hipY-shoulderY)*0.45);
+
+  // ---- Arms ----
+  // Both arms reach down to grip — bottom hand closest to body
+  const elbowRX = hipX + 12*s;
+  const elbowRY = shoulderY + 22*s;
+  const elbowLX = hipX + 4*s;
+  const elbowLY = shoulderY + 18*s;
+  ctx.strokeStyle = '#1565c0'; ctx.lineWidth = 8*s; ctx.lineCap = 'round';
+  // Right (bottom) arm: shoulder → elbow → grip
+  ctx.beginPath();
+  ctx.moveTo(shoulderX + 8*s, shoulderY + 4*s);
+  ctx.lineTo(elbowRX, elbowRY);
+  ctx.lineTo(gripX + 3*s, gripY + 3*s);
+  ctx.stroke();
+  // Left (top) arm: shoulder → elbow → grip
+  ctx.beginPath();
+  ctx.moveTo(shoulderX - 4*s, shoulderY + 4*s);
+  ctx.lineTo(elbowLX, elbowLY);
+  ctx.lineTo(gripX - 3*s, gripY - 3*s);
+  ctx.stroke();
+  // Gloves at grip
+  ctx.fillStyle = '#b71c1c';
+  ctx.beginPath(); ctx.ellipse(gripX+2*s, gripY,   8*s, 6*s, batAngDeg, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#c62828';
+  ctx.beginPath(); ctx.ellipse(gripX-2*s, gripY+6*s, 7*s, 5*s, batAngDeg, 0, Math.PI*2); ctx.fill();
+
+  // ---- Neck ----
+  ctx.fillStyle = '#c8844a';
+  ctx.beginPath();
+  ctx.ellipse(shoulderX - 2*s, neckY + 3*s, 6*s, 8*s, -0.15, 0, Math.PI*2);
+  ctx.fill();
+
+  // ---- Helmet (side-on) ----
+  ctx.save();
+  ctx.translate(headX, headY);
+  // Shell
+  const helG = ctx.createRadialGradient(-headR*0.2, -headR*0.3, headR*0.1, 0, 0, headR*1.3);
+  helG.addColorStop(0, '#2196f3');
+  helG.addColorStop(1, '#0a2060');
+  ctx.fillStyle = helG;
+  ctx.beginPath();
+  ctx.arc(0, 0, headR, Math.PI * 0.85, Math.PI * 1.95);  // dome
+  ctx.lineTo(headR * 0.6, headR * 0.5);
+  ctx.lineTo(-headR * 1.1, headR * 0.5);
+  ctx.closePath(); ctx.fill();
+  // Ear guard (right side, away from bowler)
+  ctx.fillStyle = '#0a47a1';
+  ctx.beginPath();
+  ctx.ellipse(headR * 0.55, headR * 0.25, headR * 0.35, headR * 0.45, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  // Peak / visor pointing left (toward bowler)
+  ctx.fillStyle = '#0a2060';
+  ctx.beginPath();
+  ctx.moveTo(-headR * 0.3, headR * 0.45);
+  ctx.lineTo(-headR * 1.5, headR * 0.55);
+  ctx.lineTo(-headR * 1.3, headR * 0.75);
+  ctx.lineTo(-headR * 0.1, headR * 0.65);
+  ctx.closePath(); ctx.fill();
+  // Grill bars hanging from visor
+  ctx.strokeStyle = '#bbb'; ctx.lineWidth = 1.5*s; ctx.lineCap = 'round';
+  for(let g=0; g<4; g++){
+    const gx = -headR * 1.45 + g * headR * 0.32;
+    ctx.beginPath();
+    ctx.moveTo(gx,       headR * 0.58);
+    ctx.lineTo(gx - 3*s, headR * 1.1);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-headR * 1.45, headR * 0.8);
+  ctx.lineTo(-headR * 0.2,  headR * 0.75);
+  ctx.stroke();
+  // Shine
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath(); ctx.ellipse(-headR*0.3, -headR*0.4, headR*0.3, headR*0.15, -0.4, 0, Math.PI*2); ctx.fill();
+  // Badge
+  ctx.fillStyle = '#ffb300';
+  ctx.beginPath(); ctx.arc(-headR * 0.1, -headR * 0.15, 4*s, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawLegPad(x1,y1,x2,y2,s){
+  // Draw a leg pad from knee to ankle with straps
+  const dx=x2-x1, dy=y2-y1;
+  const ang=Math.atan2(dy,dx);
+  const len=Math.sqrt(dx*dx+dy*dy);
+  const pw=13*s;
+  ctx.save();
+  ctx.translate(x1,y1); ctx.rotate(ang);
+  ctx.fillStyle='#f0ece0';
+  rrect(ctx,-pw/2,0,pw,len,5*s); ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,0.15)'; ctx.lineWidth=1*s; ctx.stroke();
+  // Ridges
+  ctx.strokeStyle='rgba(0,0,0,0.1)'; ctx.lineWidth=1.2*s;
+  for(let i=1;i<4;i++){
+    const ry=len*(i/4);
+    ctx.beginPath(); ctx.moveTo(-pw/2+2*s,ry); ctx.lineTo(pw/2-2*s,ry); ctx.stroke();
+  }
+  // Strap
+  ctx.fillStyle='rgba(140,100,50,0.4)';
+  ctx.fillRect(-pw/2, len*0.35, pw, 3*s);
+  ctx.fillRect(-pw/2, len*0.65, pw, 3*s);
+  ctx.restore();
+}
+
+function drawArm(x1,y1,x2,y2,s){
+  ctx.strokeStyle='#1565c0'; ctx.lineWidth=16*s; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+}
+
+// ============================================================
+// GAME LOGIC
+// ============================================================
+function startGame(){
+  runs=0;wkts=0;balls=0;parts=[];flts=[];
+  batAng=BAT_GUARD; batPhase=0;
+  crowdBob=0; flashA=0; ball=null;
+  updHUD(); mkPips();
+  document.getElementById('overlay').style.display='none';
+  document.getElementById('hint').style.display='block';
+  document.getElementById('msg').textContent='';
+  gst='waiting';
+  setTimeout(bowl,500);
+}
+
+function bowl(){
+  if(wkts>=MAX_W||balls>=MAX_B){endGame();return;}
+  gst='bowling'; balls++; updHUD();
+  batAng=BAT_GUARD; batPhase=0;
+  document.getElementById('swing-btn').disabled = false;
+  ball={
+    t:0,
+    spd:0.012+Math.random()*0.007,
+    xOff:(Math.random()-.5)*50,
+    yOff:(Math.random()-.5)*30,
+    swing:(Math.random()-.5)*0.8,   // lateral swing: negative=inswing, positive=outswing
+    hidden:false,
+    lofted:false
+  };
+  document.getElementById('msg').textContent='';
+}
+
+
+
+function doSwing(held){
+  if(gst!=='bowling')return;
+  gst='swinging';
+  batPhase=2;
+  document.getElementById('swing-btn').disabled = true;
+
+  if(!ball){afterBall();return;}
+
+  const t = ball.t;
+
+  // Timing judged by WHERE ball is when you release (ball.t)
+  // Sweet spot: t=0.68 to 0.98 (ball visually in hitting zone above stumps)
+  // Hold duration = power/shot type: short=defensive, long=attacking
+  const power = Math.min(held, 1200) / 1200; // 0–1
+
+  const inSweetSpot = t >= 0.60 && t <= 1.02;
+  const tooEarly = t < 0.60;
+
+  if(inSweetSpot){
+    // Quality: how centred in sweet spot (0=edge, 1=perfect middle)
+    const quality = 1 - Math.abs(t - 0.80) / 0.22;
+    const q = Math.max(0, quality);
+
+    let sc, lbl;
+    if(q > 0.6 && power > 0.65)       { sc=6; lbl='SIX! 🔥'; }
+    else if(q > 0.4 && power > 0.35)  { sc=4; lbl='FOUR! 💥'; }
+    else if(q > 0.15)                  { const r=[1,2,3]; sc=r[~~(Math.random()*3)]; lbl=`${sc} run${sc>1?'s':''}!`; }
+    else                               { sc=1; lbl='1 run!'; }
+
+    runs += sc;
+    const {bx,by} = getBallPos(Math.min(t,1));
+    const cs=['#f9c74f','#43a047','#fff','#26c6da','#f4a261'];
+    burst(bx, by, cs[~~(Math.random()*cs.length)], sc>=4?38:20);
+    if(sc>=4){ crowdBob=1; flashCol=sc===6?'rgba(249,199,79,.18)':'rgba(67,160,71,.18)'; flashA=1; }
+    addFlt(lbl, sc===6?'#f9c74f':sc===4?'#43a047':'#fff', sc>=4?40:26, W/2, H*0.36);
+    setMsg(lbl);
+
+    // Lofted shot — ball travels upward and shrinks into the distance
+    ball.lofted = true;
+    ball.loftX  = bx;
+    ball.loftY  = by;
+    ball.loftR  = 17;
+    ball.loftVX = (sc >= 4 ? (Math.random()-.5)*3 : (Math.random()-.5)*1.5);
+    ball.loftVY = -(sc === 6 ? 7 : sc === 4 ? 5 : 3);  // faster upward for bigger shots
+    // afterBall() called by loop() once loft animation finishes
+
+  } else if(tooEarly){
+    setMsg('Too early!');
+
+  } else {
+    // Ball past bat — check if it hits stumps
+    const hitsStumps = Math.abs(ball.xOff) < 38 && Math.random() < 0.65;
+    if(hitsStumps){
+      wkts++;
+      const {bx,by} = getBallPos(1);
+      burst(bx, by, '#ef5350', 28);
+      addFlt('OUT! 💀','#ef5350',44,W/2,H*0.34);
+      flashCol='rgba(229,57,53,.22)'; flashA=1; crowdBob=0.7;
+      setMsg('BOWLED!'); mkPips();
+      if(wkts>=MAX_W){ ball=null; setTimeout(endGame,1300); updHUD(); return; }
+    } else {
+      setMsg('Missed!');
+    }
+  }
+
+  updHUD();
+  setTimeout(()=>{ batPhase=4; }, 380);
+  afterBall();
+}
+
+function afterBall(){
+  setTimeout(()=>{
+    ball=null;
+    if(gst!=='idle'){ gst='waiting'; setMsg(''); setTimeout(bowl,700); }
+  }, 900);
+}
+
+function endGame(){
+  gst='idle';
+  if(runs>best) best=runs;
+  document.getElementById('h-best').textContent=best;
+  const ov=document.getElementById('overlay');
+  ov.style.display='flex';
+  ov.innerHTML=`
+    <div class="o-tag">${wkts>=MAX_W?'💀 ALL OUT!':'⏰ INNINGS OVER'}</div>
+    <div class="o-score">${runs}</div>
+    <div class="hud-label">runs off ${balls} balls</div>
+    <div class="o-desc" style="margin-top:4px">
+      ${runs>=50?'🏆 Legendary!':runs>=35?'🌟 Brilliant!':runs>=20?'👍 Good effort!':runs>=10?'📈 Keep going!':'😅 Try again!'}
+      <br>Personal best: <b style="color:var(--gold)">${best}</b>
+    </div>
+    <button id="play-btn">▶ Play Again</button>`;
+  document.getElementById('play-btn').addEventListener('click',startGame);
+}
+
+function burst(x,y,c,n=20){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, sp=2+Math.random()*6;
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-3,r:3+Math.random()*5,c,l:1});
+  }
+}
+function addFlt(tx,c,sz,x,y){flts.push({tx,c,sz,x,y,vy:-1.6,l:1});}
+function setMsg(t){document.getElementById('msg').textContent=t;}
+function updHUD(){
+  document.getElementById('h-runs').textContent=runs;
+  document.getElementById('h-balls').textContent=`${balls}/${MAX_B}`;
+  document.getElementById('h-best').textContent=best;
+}
+function mkPips(){
+  const el=document.getElementById('pips'); el.innerHTML='';
+  for(let i=0;i<MAX_W;i++){
+    const d=document.createElement('div');
+    d.className='pip'+(i<wkts?' out':'');
+    el.appendChild(d);
+  }
+}
+
+// ============================================================
+// INPUT
+// ============================================================
+function onSwing(){
+  if(gst!=='bowling') return;
+  doSwing(1200); // fixed full power — timing is everything
+}
+
+const swingBtn = document.getElementById('swing-btn');
+swingBtn.addEventListener('click', onSwing);
+swingBtn.addEventListener('touchstart', e=>{ e.preventDefault(); onSwing(); }, {passive:false});
+document.getElementById('play-btn').addEventListener('click',startGame);
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+function loop(){
+  requestAnimationFrame(loop);
+  draw();
+
+  // Advance ball delivery
+  if(ball && gst==='bowling'){
+    ball.t += ball.spd;
+    if(ball.t >= 1.08){
+      // Ball passed — auto bowled if no swing
+      gst='swinging';
+      const nearSt = Math.abs(ball.xOff) < 35;
+      if(nearSt && Math.random()<0.55){
+        wkts++;
+        burst(W/2,H*0.71,'#ef5350',25);
+        addFlt('BOWLED! 😱','#ef5350',42,W/2,H*0.34);
+        flashCol='rgba(229,57,53,.22)'; flashA=1;
+        mkPips(); setMsg('BOWLED!');
+        if(wkts>=MAX_W){ball=null;setTimeout(endGame,1300);updHUD();return;}
+      } else {
+        setMsg('Beat the bat!');
+      }
+      updHUD(); afterBall();
+    }
+  }
+
+  // ---- Lofted ball animation ----
+  if(ball && ball.lofted){
+    ball.loftX += ball.loftVX;
+    ball.loftY += ball.loftVY;
+    ball.loftVY += 0.12;                // slight gravity arc
+    ball.loftR  *= 0.96;               // shrink as it recedes into distance
+    if(ball.loftR < 0.8){              // ball has vanished — end delivery
+      ball = null;
+      if(gst !== 'idle'){ gst='waiting'; setMsg(''); setTimeout(bowl, 700); }
+    }
+  }
+
+  // ---- Bat swing animation ----
+  if(batPhase===0){
+    batAng += (BAT_GUARD - batAng) * 0.1;
+  } else if(batPhase===2){
+    batAng -= 0.24;
+    if(batAng <= BAT_FOLLOW){ batAng=BAT_FOLLOW; batPhase=3; }
+  } else if(batPhase===3){
+    // hold at follow-through
+  } else if(batPhase===4){
+    batAng += (BAT_GUARD - batAng) * 0.08;
+    if(Math.abs(batAng-BAT_GUARD)<0.02){ batAng=BAT_GUARD; batPhase=0; }
+  }
+
+  // Particles
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.18;p.l-=0.022;});
+  parts=parts.filter(p=>p.l>0);
+  flts.forEach(f=>{f.y+=f.vy;f.l-=0.018;});
+  flts=flts.filter(f=>f.l>0);
+  if(crowdBob>0) crowdBob-=0.006;
+}
+
+mkPips(); updHUD(); loop();
+</script>
+</body>
+</html>
